@@ -73,13 +73,17 @@ jobs:
             VITE_API_URL=${{ vars.VITE_API_URL || 'https://api.vegbazar.pritesh.site' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Deploy exact image tag to VPS
+      - name: Deploy exact GHCR image tag to VPS
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
           VPS_USER: ${{ secrets.VPS_USER || secrets.VPS_USERNAME }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_OWNER: codax69
+          IMAGE_TAG: ${{ github.sha }}
         run: |
           set -euo pipefail
           if [[ -z "${VPS_HOST:-}" || ! "${VPS_HOST:-}" =~ [^[:space:]] ]]; then
@@ -94,12 +98,10 @@ jobs:
             echo "::error::VPS_SSH_KEY is missing. Add the SSH private key as a repository secret."
             exit 1
           fi
-          for file in docker-compose.yml deploy.sh; do
-            if [ ! -s "$file" ]; then
-              echo "::error::Required VPS deployment file is missing from this checkout: $file"
-              exit 1
-            fi
-          done
+          if [ ! -s docker-compose.yml ]; then
+            echo "::error::Required VPS deployment file is missing from this checkout: docker-compose.yml"
+            exit 1
+          fi
           install -m 700 -d "$HOME/.ssh"
           key_file="$HOME/.ssh/vegbazar_deploy"
           printf '%s\n' "$VPS_SSH_KEY" > "$key_file"
@@ -138,8 +140,94 @@ jobs:
                echo '::error::Permission denied: $VPS_USER cannot write to /opt/apps/vegbazar/frontend. Fix on VPS by running: sudo chown -R $VPS_USER:$VPS_USER /opt/apps/vegbazar' >&2
                exit 1
              fi
-             rm -f /opt/apps/vegbazar/frontend/docker-compose.yml /opt/apps/vegbazar/frontend/deploy.sh 2>/dev/null || true"
-          scp "${scp_options[@]}" docker-compose.yml deploy.sh \
+             rm -f /opt/apps/vegbazar/frontend/docker-compose.yml 2>/dev/null || true"
+          scp "${scp_options[@]}" docker-compose.yml \
             "$destination:/opt/apps/vegbazar/frontend/"
-          ssh "${ssh_options[@]}" "$destination" \
-            "chmod 750 /opt/apps/vegbazar/frontend/deploy.sh && bash /opt/apps/vegbazar/frontend/deploy.sh deploy $GITHUB_SHA"
+          remote_deploy_script='
+          set -Eeuo pipefail
+          ghcr_username="$1"
+          image_owner="$2"
+          new_tag="$3"
+          app_dir="/opt/apps/vegbazar/frontend"
+          compose_file="$app_dir/docker-compose.yml"
+          release_file="$app_dir/release.env"
+          previous_file="$app_dir/.previous-release.env"
+          health_url="http://127.0.0.1:8085/healthz"
+          placeholder_tag="0000000000000000000000000000000000000000"
+
+          exec 9>"$app_dir/.deploy.lock"
+          flock -w 600 9
+
+          docker_config="$(mktemp -d)"
+          backup=""
+          cleanup() {
+            rm -rf "$docker_config"
+            [ -n "$backup" ] && rm -f "$backup" || true
+          }
+          trap cleanup EXIT
+          export DOCKER_CONFIG="$docker_config"
+
+          IFS= read -r ghcr_token
+          printf "%s\n" "$ghcr_token" | docker login ghcr.io --username "$ghcr_username" --password-stdin
+          unset ghcr_token
+
+          old_tag="$placeholder_tag"
+          if [ -f "$release_file" ]; then
+            old_tag="$(sed -n "s/^FRONTEND_IMAGE_TAG=//p" "$release_file" | tail -n 1 || true)"
+            [ -n "$old_tag" ] || old_tag="$placeholder_tag"
+          fi
+
+          backup="$(mktemp "$app_dir/.release-backup.XXXXXX")"
+          if [ -f "$release_file" ]; then
+            cp "$release_file" "$backup"
+          else
+            printf "GHCR_OWNER=%s\nFRONTEND_IMAGE_TAG=%s\n" "$image_owner" "$placeholder_tag" > "$backup"
+          fi
+
+          tmp_release="$(mktemp "$app_dir/.release-update.XXXXXX")"
+          printf "GHCR_OWNER=%s\nFRONTEND_IMAGE_TAG=%s\n" "$image_owner" "$new_tag" > "$tmp_release"
+          chmod 640 "$tmp_release"
+          mv "$tmp_release" "$release_file"
+
+          compose() {
+            docker compose --env-file "$release_file" -f "$compose_file" "$@"
+          }
+
+          wait_for_health() {
+            local attempt
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent --show-error --max-time 3 "$health_url" >/dev/null 2>&1; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
+
+          echo "Pulling ghcr.io/${image_owner}/vegbazar-web:${new_tag}"
+          if ! compose pull frontend ||
+             ! compose up -d --wait --wait-timeout 90 frontend ||
+             ! wait_for_health; then
+            echo "=== Recent frontend container logs ===" >&2
+            compose logs --tail 50 frontend >&2 || true
+            if [ "$old_tag" = "$placeholder_tag" ]; then
+              echo "No previous frontend release exists to restore." >&2
+              exit 1
+            fi
+            echo "Deployment failed; restoring previous frontend tag ${old_tag}." >&2
+            tmp_restore="$(mktemp "$app_dir/.release-restore.XXXXXX")"
+            cp "$backup" "$tmp_restore"
+            chmod 640 "$tmp_restore"
+            mv "$tmp_restore" "$release_file"
+            compose up -d --wait --wait-timeout 90 frontend && wait_for_health
+            exit 1
+          fi
+
+          tmp_prev="$(mktemp "$app_dir/.previous-release.XXXXXX")"
+          printf "GHCR_OWNER=%s\nFRONTEND_IMAGE_TAG=%s\n" "$image_owner" "$old_tag" > "$tmp_prev"
+          chmod 640 "$tmp_prev"
+          mv "$tmp_prev" "$previous_file"
+          echo "Frontend deployment ${new_tag} is healthy."
+          '
+          printf '%s\n' "$GHCR_TOKEN" | ssh "${ssh_options[@]}" "$destination" \
+            "bash -c '$remote_deploy_script' _ '$GHCR_USERNAME' '$IMAGE_OWNER' '$IMAGE_TAG'"
