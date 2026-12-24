@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
 
       proxy: {
         "/api": {
-          target: "http://localhost:8001",
+          target: "https://api.vegbazar.pritesh.site/",
           changeOrigin: true,
         },
       },
