@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import axios from "axios";
 import { useOrderContext } from "../Context/OrderContext";
 import { CreditCard, Loader2, AlertCircle } from "lucide-react";
@@ -43,8 +43,30 @@ const RazorpayPayment = ({
   );
 
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [pendingVerification, setPendingVerification] = useState(() => {
+    const saved = sessionStorage.getItem("pendingPaymentVerification");
+    if (!saved) return null;
+    try {
+      return JSON.parse(saved);
+    } catch {
+      sessionStorage.removeItem("pendingPaymentVerification");
+      return null;
+    }
+  });
+  const [error, setError] = useState(() =>
+    sessionStorage.getItem("pendingPaymentVerification")
+      ? "A previous payment still needs verification."
+      : null,
+  );
   const [scriptLoaded, setScriptLoaded] = useState(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // ─── helpers ──────────────────────────────────────────────────────────────
   const getOrderItems = (order) => {
@@ -75,7 +97,51 @@ const RazorpayPayment = ({
     localStorage.removeItem("orderSummary");
     localStorage.removeItem("vegbazar_cart");
     sessionStorage.removeItem("pendingOrderData");
+    sessionStorage.removeItem("pendingPaymentVerification");
   }, [setVegetableOrder]);
+
+  const useV2Checkout = import.meta.env.VITE_NEW_CHECKOUT_FLOW === "true";
+
+  const getOrCreateCheckoutIdempotencyKey = useCallback(() => {
+    let key = sessionStorage.getItem("checkoutIdempotencyKey");
+    if (!key) {
+      key = crypto.randomUUID
+        ? crypto.randomUUID()
+        : `chk_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+      sessionStorage.setItem("checkoutIdempotencyKey", key);
+    }
+    return key;
+  }, []);
+
+  const verifyCapturedPayment = useCallback(async (verifyData) => {
+    const verifyResult = await axios.post(
+      useV2Checkout ? `/api/payments/v2/verify` : `/api/orders/verify-payment`,
+      verifyData,
+      { timeout: 15000 },
+    );
+
+    if (verifyResult.status === 202) {
+      throw new Error("Payment verification is still being reconciled. Retry shortly.");
+    }
+    if (verifyResult.status !== 200 || !verifyResult.data?.success || !verifyResult.data?.data) {
+      throw new Error(verifyResult.data?.message || "Payment verification failed");
+    }
+
+    sessionStorage.removeItem("pendingPaymentVerification");
+    sessionStorage.removeItem("checkoutIdempotencyKey");
+    setPendingVerification(null);
+    await clearCartAfterOrder();
+    if (verifyData.walletCreditUsed > 0) await refreshBalance();
+    setIsOrderPlaced(true);
+
+    if (onSuccess) {
+      onSuccess();
+    } else {
+      navigate("/order-success", {
+        state: { orderData: verifyResult.data.data || verifyResult.data },
+      });
+    }
+  }, [clearCartAfterOrder, navigate, onSuccess, refreshBalance, setIsOrderPlaced]);
 
   const isCustomOrder = useMemo(() => {
     return orderType === "custom" || getOrderItems(vegetableOrder).length > 0;
@@ -241,7 +307,6 @@ const RazorpayPayment = ({
   const createOrder = async () => {
     if (isLoading) return;
 
-    let isMounted = true;
     setIsLoading(true);
     setError(null);
 
@@ -267,16 +332,27 @@ const RazorpayPayment = ({
 
       const orderData = buildOrderData(null);
 
-      const result = await axios.post(`/api/orders/create-order`, orderData, {
-        timeout: 15000,
-      });
+      const createPayload = useV2Checkout
+        ? { ...orderData, useWallet: walletCreditUsed > 0 }
+        : orderData;
+      const createHeaders = useV2Checkout
+        ? { "Idempotency-Key": getOrCreateCheckoutIdempotencyKey() }
+        : undefined;
+
+      const result = await axios.post(
+        useV2Checkout ? `/api/payments/v2/checkout` : `/api/orders/create-order`,
+        createPayload,
+        { timeout: 15000, ...(createHeaders ? { headers: createHeaders } : {}) },
+      );
 
       if (!result?.data?.data?.razorpayOrder?.id) {
         throw new Error("Failed to create order. Please try again.");
       }
 
       const razorpayOrderId = result.data.data.razorpayOrder.id;
-      const actualOrderId = result.data.data.orderData.orderId;
+      const actualOrderId = useV2Checkout
+        ? result.data.data.order?.orderId
+        : result.data.data.orderData.orderId;
       const actualChargeAmount = result.data.data.razorpayOrder.amount;
       // Use backend's Razorpay amount (already wallet-adjusted).
       // Fall back to chargeAmount (amountAfterWallet) — never full totalAmount.
@@ -290,8 +366,17 @@ const RazorpayPayment = ({
         ? "Custom Vegetable Order"
         : selectedOffer?.title || "Basket Order";
 
+      let razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
+      if (!razorpayKey) {
+        const keyRes = await axios.get("/api/orders/get-key", { timeout: 10000 });
+        razorpayKey = keyRes?.data?.data?.key;
+      }
+      if (!razorpayKey) {
+        throw new Error("Payment gateway key is not configured.");
+      }
+
       const options = {
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_SZLIBsr5d3H2uH",
+        key: razorpayKey,
         amount,
         currency,
         name: "VegBazar",
@@ -327,40 +412,31 @@ const RazorpayPayment = ({
               verifyData.selectedVegetables = selectedVegetables;
             }
 
-            const verifyResult = await axios.post(
-              `/api/orders/verify-payment`,
-              verifyData,
-              { timeout: 15000 },
+            sessionStorage.setItem(
+              "pendingPaymentVerification",
+              JSON.stringify(verifyData),
             );
-
-            if (verifyResult.data.success) {
-              // ── FIX: clear cart fully after successful online payment ──────
-              await clearCartAfterOrder();
-
-              // refresh wallet balance if wallet was used
-              if (walletCreditUsed > 0) await refreshBalance();
-
-              setIsOrderPlaced(true);
-
-              if (onSuccess) {
-                onSuccess();
-              } else {
-                navigate("/order-success", {
-                  state: { orderData: verifyResult.data.data || verifyResult.data },
-                });
-              }
-            } else {
-              throw new Error("Payment verification failed");
-            }
+            setPendingVerification(verifyData);
+            await verifyCapturedPayment(verifyData);
           } catch (err) {
             console.error("❌ Payment verification error:", err);
-            if (isMounted) {
+            const status = err?.response?.status;
+            const serverMsg = err?.response?.data?.message;
+            if (status === 400 || status === 404 || status === 409) {
+              sessionStorage.removeItem("pendingPaymentVerification");
+              if (isMountedRef.current) {
+                setPendingVerification(null);
+              }
+            }
+            if (isMountedRef.current) {
               setError(
-                `Payment received but verification failed. Your payment ID: ${response.razorpay_payment_id}. Please contact support.`,
+                status === 400 || status === 404 || status === 409
+                  ? serverMsg || err.message
+                  : `Payment received but verification is incomplete. Your payment ID: ${response.razorpay_payment_id}. Retry verification before starting another payment.`,
               );
             }
           } finally {
-            if (isMounted) setIsLoading(false);
+            if (isMountedRef.current) setIsLoading(false);
           }
         },
         prefill: {
@@ -377,8 +453,10 @@ const RazorpayPayment = ({
         theme: { color: "#1B4D2B" },
         modal: {
           ondismiss: function () {
-            setIsLoading(false);
-            setError("Payment cancelled. Please try again when ready.");
+            if (isMountedRef.current) {
+              setIsLoading(false);
+              setError("Payment cancelled. Please try again when ready.");
+            }
             sessionStorage.removeItem("pendingOrderData");
           },
         },
@@ -399,8 +477,35 @@ const RazorpayPayment = ({
         errorMessage = error.message;
       }
 
-      setError(errorMessage);
-      if (isMounted) setIsLoading(false);
+      if (isMountedRef.current) {
+        setError(errorMessage);
+        setIsLoading(false);
+      }
+    }
+  };
+
+  const retryPayment = async () => {
+    if (isLoading) return;
+    if (!pendingVerification) {
+      setError(null);
+      return createOrder();
+    }
+
+    setIsLoading(true);
+    setError(null);
+    try {
+      await verifyCapturedPayment(pendingVerification);
+    } catch (retryError) {
+      const status = retryError?.response?.status;
+      if (status === 400 || status === 404 || status === 409) {
+        sessionStorage.removeItem("pendingPaymentVerification");
+        if (isMountedRef.current) setPendingVerification(null);
+      }
+      if (isMountedRef.current) {
+        setError(retryError.response?.data?.message || retryError.message);
+      }
+    } finally {
+      if (isMountedRef.current) setIsLoading(false);
     }
   };
 
@@ -420,11 +525,25 @@ const RazorpayPayment = ({
           </div>
         </div>
         <button
-          onClick={() => { setError(null); createOrder(); }}
-          className="w-full font-body py-2.5 sm:py-3 rounded-[10px] bg-[var(--color-brand-green)] hover:bg-[var(--color-brand-green-hover)] text-white font-medium transition-colors text-xs sm:text-sm flex items-center justify-center gap-2"
+          onClick={retryPayment}
+          disabled={isLoading}
+          className={`w-full font-body py-2.5 sm:py-3 rounded-[10px] font-medium transition-colors text-xs sm:text-sm flex items-center justify-center gap-2 ${
+            isLoading
+              ? "bg-[var(--color-border)] text-[var(--color-text-muted)] cursor-not-allowed"
+              : "bg-[var(--color-brand-green)] hover:bg-[var(--color-brand-green-hover)] text-white"
+          }`}
         >
-          <CreditCard className="w-4 h-4" />
-          Retry Payment
+          {isLoading ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              {pendingVerification ? "Verifying..." : "Processing..."}
+            </>
+          ) : (
+            <>
+              <CreditCard className="w-4 h-4" />
+              {pendingVerification ? "Retry Verification" : "Retry Payment"}
+            </>
+          )}
         </button>
       </div>
     );
