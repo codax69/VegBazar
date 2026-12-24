@@ -1,13 +1,13 @@
-const APP_VERSION = "v1.4.6";
+const APP_VERSION = "v1.4.7";
 const CACHE_NAME = `vegbazar-${APP_VERSION}`;
 const RUNTIME_CACHE = `vegbazar-runtime-${APP_VERSION}`;
 const MAX_RUNTIME_CACHE_SIZE = 50; // Limit runtime cache size
 
 const STATIC_ASSETS = [
-  "/public/",
-  "/public/index.html",
-  "/public/offline.html",
-  "/public/vegbazar.svg",
+  "/",
+  "/index.html",
+  "/offline.html",
+  "/vegbazar.svg",
 ];
 
 // Install Event - Cache resources
@@ -169,7 +169,7 @@ self.addEventListener("fetch", (event) => {
         .catch(() => {
           // Serve offline page for document requests
           if (request.destination === "document") {
-            return caches.match("/public/offline.html");
+            return caches.match("/offline.html");
           }
           // For other resources, return a network error
           return new Response("Network error", {
@@ -221,20 +221,20 @@ self.addEventListener("push", (event) => {
 
   const options = {
     body: body,
-    icon: "/public/vegbazar.svg",
-    badge: "/public/vegbazar.svg",
+    icon: "/vegbazar.svg",
+    badge: "/vegbazar.svg",
     vibrate: [200, 100, 200],
     tag: data.tag || "vegbazar-notification",
     requireInteraction: false,
     data: {
-      url: data.url || "/public/",
+      url: data.url || "/",
       dateOfArrival: Date.now(),
     },
     actions: [
       {
         action: "view",
         title: "View",
-        icon: "/public/vegbazar.svg",
+        icon: "/vegbazar.svg",
       },
       {
         action: "close",
@@ -256,7 +256,7 @@ self.addEventListener("notificationclick", (event) => {
     return;
   }
 
-  const urlToOpen = event.notification.data?.url || "/public/";
+  const urlToOpen = event.notification.data?.url || "/";
 
   event.waitUntil(
     clients
@@ -309,7 +309,7 @@ self.addEventListener("message", (event) => {
 
   // Check online status
   if (event.data && event.data.type === "CHECK_ONLINE") {
-    fetch("/public/", { method: "HEAD", cache: "no-cache" })
+    fetch("/", { method: "HEAD", cache: "no-cache" })
       .then(() => {
         if (event.ports && event.ports[0]) {
           event.ports[0].postMessage({ online: true });
@@ -327,8 +327,8 @@ self.addEventListener("message", (event) => {
     event.waitUntil(
       self.registration.showNotification("Welcome to VegBazar!", {
         body: "Thanks for installing! You'll receive updates about your orders.",
-        icon: "/public/vegbazar.svg",
-        badge: "/public/vegbazar.svg",
+        icon: "/vegbazar.svg",
+        badge: "/vegbazar.svg",
         tag: "vegbazar-welcome",
         requireInteraction: false,
         vibrate: [200, 100, 200],
