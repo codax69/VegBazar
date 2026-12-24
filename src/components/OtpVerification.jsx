@@ -135,25 +135,25 @@ const OtpVerification = ({ onSuccess }) => {
   };
 
   return (
-    <div className="w-full max-w-md mx-auto bg-white p-8 rounded-2xl shadow-xl">
+    <div className="w-full max-w-md mx-auto bg-[var(--color-bg-surface)] border border-[var(--color-border)] p-8 rounded-[12px] font-body">
       {/* Header */}
       <div className="text-center mb-8">
         <button
           onClick={() => navigate("/select-vegetables")}
-          className="flex items-center text-gray-500 hover:text-gray-700 mb-6 transition-colors"
+          className="flex items-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] mb-6 transition-colors"
         >
           <ArrowLeft size={20} className="mr-1" /> Back
         </button>
 
-        <div className="bg-green-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-          <Smartphone className="text-green-600" size={28} />
+        <div className="bg-[var(--color-tint-green)] w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+          <Smartphone className="text-[var(--color-brand-green)]" size={28} />
         </div>
 
-        <h2 className="text-2xl font-bold text-gray-800 mb-2">Verify Your Email</h2>
-        <p className="text-gray-600 text-sm">
+        <h2 className="text-2xl font-display font-semibold text-[var(--color-text-primary)] mb-2">Verify Your Email</h2>
+        <p className="text-[var(--color-text-secondary)] text-sm">
           We've sent a verification code to
         </p>
-        <p className="text-gray-800 font-semibold">
+        <p className="text-[var(--color-text-primary)] font-mono font-medium">
           {formData.email}
         </p>
       </div>
@@ -171,19 +171,20 @@ const OtpVerification = ({ onSuccess }) => {
               onChange={(e) => handleOtpChange(index, e.target.value)}
               onKeyDown={(e) => handleKeyDown(index, e)}
               onPaste={handlePaste}
-              className={`w-12 h-12 text-center text-xl font-semibold border-2 rounded-lg transition-all duration-200 ${digit
-                ? "border-green-500 bg-green-50 text-green-700"
+              aria-label={`OTP digit ${index + 1}`}
+              className={`w-12 h-12 text-center text-xl font-mono font-semibold border-2 rounded-[10px] transition-all duration-200 ${digit
+                ? "border-[var(--color-brand-green)] bg-[var(--color-tint-green)] text-[var(--color-brand-green)]"
                 : error
-                  ? "border-red-300 bg-red-50"
-                  : "border-gray-300 bg-white hover:border-gray-400 focus:border-green-500"
-                } focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-opacity-20`}
+                  ? "border-red-400 bg-red-500/10 text-[var(--color-text-primary)]"
+                  : "border-[var(--color-border)] bg-[var(--color-bg-app)] text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)] focus:border-[var(--color-brand-green)]"
+                } focus:outline-none`}
               autoComplete="off"
             />
           ))}
         </div>
 
         {error && (
-          <div className="text-red-600 text-sm text-center bg-red-50 p-2 rounded-lg">
+          <div className="text-red-500 text-sm text-center bg-red-500/10 border border-red-500/20 p-2 rounded-[8px]">
             {error}
           </div>
         )}
@@ -193,9 +194,9 @@ const OtpVerification = ({ onSuccess }) => {
       <button
         onClick={handleVerifyOtp}
         disabled={loading || otp.join("").length !== 6}
-        className={`w-full py-3 rounded-lg font-semibold text-white transition-all duration-200 ${loading || otp.join("").length !== 6
-          ? "bg-gray-300 cursor-not-allowed"
-          : "bg-green-600 hover:bg-green-700 transform hover:scale-[1.02] active:scale-[0.98]"
+        className={`w-full py-3 rounded-[10px] font-semibold text-white transition-all duration-200 ${loading || otp.join("").length !== 6
+          ? "bg-[var(--color-border)] text-[var(--color-text-muted)] cursor-not-allowed"
+          : "bg-[var(--color-brand-green)] hover:bg-[var(--color-brand-green-hover)] transform hover:scale-[1.02] active:scale-[0.98]"
           }`}
       >
         {loading ? (

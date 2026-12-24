@@ -111,17 +111,17 @@ AddressCard.displayName = 'AddressCard';
 const AddressSkeleton = memo(() => (
   <div className="space-y-4">
     {[1, 2].map((i) => (
-      <div key={i} className="bg-white rounded-xl shadow-md p-4 animate-pulse">
+      <div key={i} className="bg-[var(--color-bg-surface)] border border-[var(--color-border)] rounded-xl p-4 animate-pulse">
         <div className="flex items-start justify-between">
           <div className="flex-1 space-y-3">
-            <div className="h-5 bg-gray-200 rounded w-1/3"></div>
-            <div className="h-4 bg-gray-200 rounded w-3/4"></div>
-            <div className="h-4 bg-gray-200 rounded w-1/2"></div>
-            <div className="h-4 bg-gray-200 rounded w-2/3"></div>
+            <div className="h-5 bg-[var(--color-border)] rounded w-1/3"></div>
+            <div className="h-4 bg-[var(--color-border)] rounded w-3/4"></div>
+            <div className="h-4 bg-[var(--color-border)] rounded w-1/2"></div>
+            <div className="h-4 bg-[var(--color-border)] rounded w-2/3"></div>
           </div>
           <div className="flex gap-2">
-            <div className="w-8 h-8 bg-gray-200 rounded-full"></div>
-            <div className="w-8 h-8 bg-gray-200 rounded-full"></div>
+            <div className="w-8 h-8 bg-[var(--color-border)] rounded-full"></div>
+            <div className="w-8 h-8 bg-[var(--color-border)] rounded-full"></div>
           </div>
         </div>
       </div>
@@ -405,15 +405,15 @@ const CustomerInfo = () => {
   );
 
   return (
-    <div className="min-h-screen bg-gray-50 pt-10 md:pt-20 pb-24 md:pb-10 px-4">
+    <div className="min-h-screen bg-[var(--color-bg-app)] pt-10 md:pt-20 pb-24 md:pb-10 px-4 transition-colors duration-150">
       <div className="w-full max-w-6xl mx-auto">
         {/* Header */}
         <div className="mb-6 animate-fade-in">
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-800 flex items-center gap-3">
-            <FiMapPin className="text-[#0e540b]" />
+          <h1 className="text-2xl md:text-3xl font-display font-semibold text-[var(--color-text-primary)] flex items-center gap-3">
+            <FiMapPin className="text-[var(--color-brand-green)]" />
             Delivery Address
           </h1>
-          <p className="text-gray-600 mt-2">
+          <p className="text-[var(--color-text-secondary)] mt-2 font-body">
             {addresses.length > 0
               ? "Select a delivery address or add a new one"
               : "Add your delivery address to continue"}
@@ -427,9 +427,9 @@ const CustomerInfo = () => {
             {!showAddressForm && (
               <button
                 onClick={handleAddNew}
-                className="w-full p-4 border-2 border-dashed border-[#0e540b] rounded-xl
-                  bg-green-50 hover:bg-green-100 transition-all duration-300 ease-out
-                  flex items-center justify-center gap-3 text-[#0e540b] font-semibold
+                className="w-full p-4 border-2 border-dashed border-[var(--color-brand-green)] rounded-xl
+                  bg-[var(--color-tint-green)] hover:bg-[var(--color-brand-green)]/15 transition-all duration-300 ease-out
+                  flex items-center justify-center gap-3 text-[var(--color-brand-green)] font-semibold
                   hover:scale-[1.01] active:scale-[0.99] transform-gpu"
               >
                 <FiPlus className="w-5 h-5 transition-transform group-hover:rotate-90" />
@@ -443,14 +443,15 @@ const CustomerInfo = () => {
                 ? 'opacity-100 max-h-[2000px] translate-y-0'
                 : 'opacity-0 max-h-0 -translate-y-4 pointer-events-none'
               }`}>
-              <div className="bg-white rounded-xl shadow-md p-6">
+              <div className="bg-[var(--color-bg-surface)] border border-[var(--color-border)] rounded-xl p-6">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-lg font-bold text-gray-800">
+                  <h3 className="text-lg font-display font-semibold text-[var(--color-text-primary)]">
                     {editingAddress ? "Edit Address" : "Add New Address"}
                   </h3>
                   <button
                     onClick={handleCloseForm}
-                    className="p-2 hover:bg-gray-100 rounded-full transition-all duration-200
+                    aria-label="Close address form"
+                    className="p-2 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-app)] rounded-full transition-all duration-200
                       hover:rotate-90 active:scale-90"
                   >
                     <FiX className="w-5 h-5" />
@@ -612,15 +613,15 @@ const CustomerInfo = () => {
                   </div>
 
                   {/* Set as Default Checkbox */}
-                  <div className="flex items-center gap-2 p-3 bg-green-50 rounded-lg border border-green-200">
+                  <div className="flex items-center gap-2 p-3 bg-[var(--color-tint-green)] rounded-lg border border-[var(--color-border)]">
                     <input
                       type="checkbox"
                       id="isDefault"
-                      className="w-4 h-4 text-[#0e540b] border-gray-300 rounded focus:ring-[#0e540b]"
+                      className="w-4 h-4 accent-[var(--color-brand-green)] rounded"
                       {...register("isDefault")}
                     />
-                    <label htmlFor="isDefault" className="text-sm font-medium text-gray-700 flex items-center gap-2 cursor-pointer">
-                      <FiStar className="w-4 h-4 text-[#0e540b]" />
+                    <label htmlFor="isDefault" className="text-sm font-medium text-[var(--color-text-primary)] flex items-center gap-2 cursor-pointer">
+                      <FiStar className="w-4 h-4 text-[var(--color-brand-green)]" />
                       Set as default address
                     </label>
                   </div>
@@ -652,12 +653,12 @@ const CustomerInfo = () => {
             {loading ? (
               <AddressSkeleton />
             ) : addresses.length === 0 && !showAddressForm ? (
-              <div className="bg-white rounded-xl shadow-md p-8 text-center">
-                <FiMapPin className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-                <h3 className="text-lg font-semibold text-gray-800 mb-2">
+              <div className="bg-[var(--color-bg-surface)] border border-[var(--color-border)] rounded-xl p-8 text-center">
+                <FiMapPin className="w-16 h-16 text-[var(--color-text-muted)] mx-auto mb-4" />
+                <h3 className="text-lg font-semibold text-[var(--color-text-primary)] mb-2">
                   No addresses yet
                 </h3>
-                <p className="text-gray-600 mb-4">
+                <p className="text-[var(--color-text-secondary)] mb-4">
                   Add your first delivery address to get started
                 </p>
               </div>
@@ -740,8 +741,8 @@ const CustomerInfo = () => {
         </div>
 
         {/* Continue Button - Mobile (Fixed) */}
-        <div className="fixed md:hidden bottom-0 left-0 right-0 bg-white border-t border-gray-200 
-          shadow-lg z-50 transform-gpu backdrop-blur-sm bg-opacity-95">
+        <div className="fixed md:hidden bottom-0 left-0 right-0 bg-[var(--color-bg-surface)] border-t border-[var(--color-border)] 
+          shadow-lg z-50 transform-gpu">
           <div className="px-4 py-3">
             <button
               onClick={handleContinue}
@@ -750,8 +751,8 @@ const CustomerInfo = () => {
                 flex items-center justify-center gap-2 transition-all duration-300 ease-out
                 transform-gpu
                 ${selectedAddress
-                  ? "bg-[#0e540b] hover:bg-[#0a3f08] text-white shadow-lg active:scale-[0.97]"
-                  : "bg-gray-300 text-gray-500 cursor-not-allowed"
+                  ? "bg-[var(--color-brand-green)] hover:bg-[var(--color-brand-green-hover)] text-white shadow-lg active:scale-[0.97]"
+                  : "bg-[var(--color-border)] text-[var(--color-text-muted)] cursor-not-allowed"
                 }`}
             >
               {continueButtonText}

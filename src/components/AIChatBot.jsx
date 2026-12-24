@@ -13,6 +13,20 @@ import {
 import { useOrderContext } from "../Context/OrderContext";
 import { useAuth } from "../Context/AuthContext.jsx";
 
+const formatInlineBold = (text) => {
+  if (typeof text !== "string") return text;
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") ? (
+      <strong key={i} className="font-semibold">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      <React.Fragment key={i}>{part}</React.Fragment>
+    ),
+  );
+};
+
 const INITIAL_SUGGESTIONS = [
   { label: "Healthy diabetic recipe?", query: "Suggest a healthy recipe for a diabetic person with ingredients in stock" },
   { label: "Fresh green veggies?", query: "What fresh green vegetables do you recommend today?" },
@@ -151,11 +165,12 @@ const AIChatBot = () => {
           throw new Error(data.message || "Failed to communicate with AI endpoint.");
         }
 
+        const payload = data.data || data;
         const botMsg = {
           id: Date.now() + 1,
           sender: "bot",
-          text: data.reply || "Here is what I found for you:",
-          actions: data.actions || [],
+          text: payload.reply || "Here is what I found for you:",
+          actions: payload.actions || [],
           time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         };
 
@@ -260,11 +275,11 @@ const AIChatBot = () => {
   return (
     <>
       {showFloatingMsg && !isOpen && (
-        <div className="fixed bottom-32 md:bottom-20 right-4 md:right-6 z-40 max-w-[260px] animate-in fade-in slide-in-from-bottom-2 duration-300">
+        <div className="hidden sm:block fixed bottom-20 right-6 z-40 max-w-[260px] animate-in fade-in slide-in-from-bottom-2 duration-300">
           <div className="relative bg-[var(--color-bg-surface)] border border-[var(--color-border)] text-[var(--color-text-primary)] p-3 rounded-[12px] text-xs font-body shadow-lg flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 overflow-hidden">
               <Sparkles className="w-4 h-4 text-[var(--color-amber)] shrink-0" />
-              <p className="truncate font-medium">{typedText}</p>
+              <p className="font-medium leading-snug">{typedText}</p>
             </div>
             <button
               onClick={(e) => {
@@ -328,7 +343,7 @@ const AIChatBot = () => {
           </div>
 
           {/* Quick Suggestions Chips */}
-          <div className="p-2 bg-[var(--color-bg-app)] border-b border-[var(--color-border)] overflow-x-auto whitespace-nowrap scrollbar-none flex gap-1.5 font-body">
+          <div className="p-2 bg-[var(--color-bg-app)] border-b border-[var(--color-border)] overflow-x-auto whitespace-nowrap flex gap-1.5 font-body [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
             {INITIAL_SUGGESTIONS.map((sug, idx) => (
               <button
                 key={idx}
@@ -356,7 +371,7 @@ const AIChatBot = () => {
                       : "bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] border border-[var(--color-border)] rounded-bl-none"
                   }`}
                 >
-                  <p>{msg.text}</p>
+                  <p>{formatInlineBold(msg.text)}</p>
 
                   {/* Render structured action cards */}
                   {msg.actions && renderActions(msg.actions)}

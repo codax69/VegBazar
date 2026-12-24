@@ -120,7 +120,7 @@ const VegetableCart = () => {
   const [orderCount, setOrderCount] = useState(1);
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponDiscount, setCouponDiscount] = useState(0);
-  const [deliveryCharge, setDeliveryCharge] = useState(20);
+  const [deliveryCharge, setDeliveryCharge] = useState(30);
   const [loading, setLoading] = useState(false);
   const [loadingAction, setLoadingAction] = useState("");
   const [defaultAddress, setDefaultAddress] = useState(null);
@@ -246,6 +246,19 @@ const VegetableCart = () => {
     mergeAndLoad();
   }, [user]);
 
+  // ── Price calculation API ─────────────────────────────────────────────────
+  const calculatePrice = useCallback(async (orderItems, couponCode = null) => {
+    const normalizedItems = orderItems.map((item) => ({
+      vegetableId: item.vegetableId || item.id,
+      weight: item.weight,
+      quantity: item.quantity,
+    }));
+    const payload = { items: normalizedItems };
+    if (couponCode) payload.couponCode = couponCode;
+    const { data } = await axios.post("/api/orders/calculate-price", payload);
+    return data.data;
+  }, []);
+
   // ── Load backend cart ─────────────────────────────────────────────────────
   const loadBackendCart = useCallback(async () => {
     try {
@@ -255,10 +268,29 @@ const VegetableCart = () => {
 
       if (cart) {
         const normalizedItems = mapBackendCartToItems(cart);
-        setVegetableOrder((prev) => ({
+        let freshSummary = {};
+        if (normalizedItems.length > 0) {
+          try {
+            const priced = await calculatePrice(normalizedItems, cart.coupon?.code || null);
+            freshSummary = priced?.summary || {};
+            if (freshSummary.deliveryCharges !== undefined) {
+              setDeliveryCharge(freshSummary.deliveryCharges);
+            }
+          } catch (_) {
+            const rawSub = normalizedItems.reduce(
+              (sum, it) => sum + (parseFloat(it.pricePerUnit) || parseFloat(it.price) || 0) * (parseInt(it.quantity) || 0),
+              0,
+            );
+            const fallbackDelivery = rawSub > 269 ? 0 : 30;
+            freshSummary = { subtotal: rawSub, deliveryCharges: fallbackDelivery, totalAmount: rawSub + fallbackDelivery };
+            setDeliveryCharge(fallbackDelivery);
+          }
+        }
+        // Replace summary completely so stale subtotal/total from earlier items never lingers
+        setVegetableOrder({
           items: normalizedItems,
-          summary: prev?.summary || {},
-        }));
+          summary: freshSummary,
+        });
 
         if (cart.coupon) {
           setAppliedCoupon(cart.coupon);
@@ -268,7 +300,7 @@ const VegetableCart = () => {
     } catch (err) {
       console.error("❌ Failed to load backend cart:", err);
     }
-  }, [setVegetableOrder]);
+  }, [calculatePrice, setVegetableOrder]);
 
   // ── Fetch addresses ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -344,19 +376,6 @@ const VegetableCart = () => {
     setShowAnalytics((v) => !v);
   }, [showAnalytics, analytics, fetchAnalytics]);
 
-  // ── Price calculation API ─────────────────────────────────────────────────
-  const calculatePrice = useCallback(async (orderItems, couponCode = null) => {
-    const normalizedItems = orderItems.map((item) => ({
-      vegetableId: item.vegetableId || item.id,
-      weight: item.weight,
-      quantity: item.quantity,
-    }));
-    const payload = { items: normalizedItems };
-    if (couponCode) payload.couponCode = couponCode;
-    const { data } = await axios.post("/api/orders/calculate-price", payload);
-    return data.data;
-  }, []);
-
   // ── Coupon handlers ───────────────────────────────────────────────────────
   const handleApplyCoupon = useCallback(
     async (couponCode) => {
@@ -378,7 +397,7 @@ const VegetableCart = () => {
         if (updatedPrices.coupon?.applied) {
           setAppliedCoupon(updatedPrices.coupon);
           setCouponDiscount(updatedPrices.coupon.discount || 0);
-          setDeliveryCharge(updatedPrices.summary.deliveryCharges || 0);
+          setDeliveryCharge(updatedPrices.summary.deliveryCharges ?? 30);
           setVegetableOrder({ ...vegetableOrder, items, summary: updatedPrices.summary, coupon: updatedPrices.coupon });
         } else {
           throw new Error(updatedPrices.coupon?.error || "Invalid coupon code");
@@ -396,7 +415,7 @@ const VegetableCart = () => {
       const updatedPrices = await calculatePrice(items);
       setAppliedCoupon(null);
       setCouponDiscount(0);
-      setDeliveryCharge(updatedPrices.summary.deliveryCharges || 20);
+      setDeliveryCharge(updatedPrices.summary.deliveryCharges ?? 30);
       setVegetableOrder({ ...vegetableOrder, items, summary: updatedPrices.summary, coupon: null });
     } catch (err) {
       console.error("❌ Failed to remove coupon:", err);
@@ -437,7 +456,7 @@ const VegetableCart = () => {
             : { items: itemsWithPrices, summary: updatedPrices.summary || {}, coupon: updatedPrices.coupon || appliedCoupon, timestamp: new Date().toISOString() }
         );
         if (updatedPrices.coupon?.discount) setCouponDiscount(updatedPrices.coupon.discount);
-        setDeliveryCharge(updatedPrices.summary.deliveryCharges || 20);
+        setDeliveryCharge(updatedPrices.summary.deliveryCharges ?? 30);
 
         if (showAnalytics) await fetchAnalytics();
       } catch (err) {
@@ -479,13 +498,13 @@ const VegetableCart = () => {
               : { items: itemsWithPrices, summary: updatedPrices.summary || {}, coupon: updatedPrices.coupon || appliedCoupon, timestamp: new Date().toISOString() }
           );
           if (updatedPrices.coupon?.discount) setCouponDiscount(updatedPrices.coupon.discount);
-          setDeliveryCharge(updatedPrices.summary.deliveryCharges || 20);
+          setDeliveryCharge(updatedPrices.summary.deliveryCharges ?? 30);
         } else {
           await cartApi.clearCart().catch(() => { });
           setVegetableOrder([]);
           setAppliedCoupon(null);
           setCouponDiscount(0);
-          setDeliveryCharge(20);
+          setDeliveryCharge(30);
         }
       } catch (err) {
         console.error("❌ Failed to remove item:", err);
@@ -601,7 +620,7 @@ const VegetableCart = () => {
         setVegetableOrder([]);
         setAppliedCoupon(null);
         setCouponDiscount(0);
-        setDeliveryCharge(20);
+        setDeliveryCharge(30);
         setBackendCart(null);       // clear backend cart state
         setUseWalletBalance(false); // reset wallet toggle
 
@@ -735,7 +754,7 @@ const VegetableCart = () => {
               {isCheckoutDisabled && (
                 <div className="mt-3 p-3 bg-[var(--color-amber-tint)] border border-[var(--color-amber)]/30 rounded-[10px]">
                   <p className="font-body text-xs text-[var(--color-amber-ink)] dark:text-[var(--color-amber)] font-medium">
-                    ⚠️ Please select delivery address and payment method below to proceed
+                    ⚠️ {selectedAddress ? "Please select a payment method below to proceed" : "Please select delivery address and payment method below to proceed"}
                   </p>
                 </div>
               )}
@@ -1131,7 +1150,7 @@ const PriceSummary = React.memo((props) => {
           {isCheckoutDisabled && (
             <div className="my-3 p-2 bg-[var(--color-amber-tint)] border border-[var(--color-amber)]/30 rounded-[8px] font-body">
               <p className="text-[10px] text-[var(--color-amber-ink)] dark:text-[var(--color-amber)] font-medium">
-                ⚠️ Please select delivery address and payment method to proceed
+                ⚠️ {selectedAddress ? "Please select a payment method to proceed" : "Please select delivery address and payment method to proceed"}
               </p>
             </div>
           )}

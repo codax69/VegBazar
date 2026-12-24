@@ -117,16 +117,19 @@ const CouponCodeSection = ({
                 onChange={handleInputChange}
                 onKeyPress={handleKeyPress}
                 placeholder="Enter coupon code"
+                aria-label="Coupon code"
                 disabled={isApplying}
-                className={`w-full ${isMobile ? 'px-3 py-2 text-sm' : 'px-4 py-2.5'} bg-white border-2 border-gray-300 rounded-lg focus:border-green-500 focus:ring-2 focus:ring-green-200 outline-none transition-all font-funnel font-semibold text-gray-800 placeholder-gray-400 uppercase disabled:bg-gray-100 disabled:cursor-not-allowed`}
+                className={`w-full ${isMobile ? 'px-3 py-2 text-sm' : 'px-4 py-2.5'} bg-[var(--color-bg-surface)] border border-[var(--color-border)] rounded-[8px] focus:border-[var(--color-brand-green)] focus:outline-none transition-colors font-mono font-medium text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] uppercase disabled:opacity-50 disabled:cursor-not-allowed`}
               />
               {couponCode && !isApplying && (
                 <button
+                  type="button"
+                  aria-label="Clear coupon code"
                   onClick={() => {
                     setCouponCode("");
                     setError("");
                   }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
                 >
                   <FiX className="size-4" />
                 </button>
@@ -159,9 +162,9 @@ const CouponCodeSection = ({
           )}
 
           {/* Info Text */}
-          <div className="flex items-center gap-1.5 text-gray-500">
+          <div className="flex items-center gap-1.5 text-[var(--color-text-muted)]">
             <FiPercent className={`${isMobile ? 'size-3' : 'size-3.5'}`} />
-            <p className={`font-funnel ${isMobile ? 'text-[10px]' : 'text-xs'}`}>
+            <p className={`font-body ${isMobile ? 'text-[10px]' : 'text-xs'}`}>
               Enter your coupon code to get instant discount
             </p>
           </div>

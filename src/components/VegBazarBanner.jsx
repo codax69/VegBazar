@@ -232,9 +232,9 @@ export default function VegBazarBanner({
               <p style={{ margin: "clamp(8px,2vw,14px) 0 0", fontSize: "clamp(9px,2.2vw,11px)", color: "color-mix(in srgb, var(--color-on-brand) 85%, transparent)", lineHeight: 1.6, maxWidth: 250, fontFamily: "var(--font-body)" }}>
                 We are currently closed for maintenance. Thank you for your patience. We'll be back soon!
               </p>
-              <div style={{ marginTop: "clamp(8px,2vw,12px)", display: "inline-flex", items: "center", gap: 7, padding: "4px 8px", borderRadius: 6, border: "1px solid var(--color-amber)", background: "var(--color-amber-tint)" }}>
-                <IC.Shield c="var(--color-amber-ink)" s={10} />
-                <span style={{ color: "var(--color-amber-ink)", fontSize: "clamp(8px,2vw,10px)", fontWeight: 600, fontFamily: "var(--font-mono)" }}>WE'LL BE BACK SOON</span>
+              <div style={{ marginTop: "clamp(8px,2vw,12px)", display: "inline-flex", alignItems: "center", gap: 7, padding: "4px 8px", borderRadius: 6, border: "1px solid var(--color-amber)", background: "var(--color-amber)" }}>
+                <IC.Shield c="#16241A" s={10} />
+                <span style={{ color: "#16241A", fontSize: "clamp(8px,2vw,10px)", fontWeight: 700, fontFamily: "var(--font-mono)" }}>WE'LL BE BACK SOON</span>
               </div>
             </LP>
 

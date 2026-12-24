@@ -594,6 +594,15 @@
       href="/opensearch.xml"
     />
 
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("theme") || "light";
+          document.documentElement.setAttribute("data-theme", t);
+          document.documentElement.style.colorScheme = t;
+        } catch (e) {}
+      })();
+    </script>
     <link rel="stylesheet" href="/src/index.css" />
 
     <!-- Google Sign-In -->
